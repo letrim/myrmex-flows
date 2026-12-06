@@ -76,7 +76,10 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from myrmex_agent.sdk import Param
 
-FLOW_VERSION = "6"        # cloud «ΑΠΔ»: 6 = «ΑΠΔ» / «ΑΠΔ ΤΕΚΑ»: the 1st row of however many the menu search lists
+FLOW_VERSION = "7"        # cloud «ΑΠΔ»: 7 = longer waits for windows / files (Petros 06/12/2026, as ΦΜΥ v11:
+                          # «Υπολογισμός» 300″, Epsilon windows 60″, CSL01 / PDF 120″, PDF dialog 45″ …); «Υπολογισμός»
+                          # and «Υποβολή & Έκδοση Αποδεικτικού» stay ONE press (Petros 06/12/2026);
+                          # 6 = «ΑΠΔ» / «ΑΠΔ ΤΕΚΑ»: the 1st row of however many the menu search lists
                           # (Hyper 9 / 2, Epsilon Extra 1 — Φραντζής 25/11/2026: rows=9 picked nothing there);
                           # 5 = Petros's runs 13–23/11 (Open period, pending ΑΠΔ, problem() messages,
                           # ΑΣΥΜΦΩΝΙΑ = problem, halt, retryable, delete_file, review.accept) merged with Lefteris's
@@ -128,7 +131,7 @@ EPSILON_USER = "logimate"     # empty password; made by ΧΡΗΣΤΗΣ_epsilon.p
 # «Μισθοδοτική Κατάσταση»: rows of the search list, most likely first. The pick
 # is always rows - 1 (the row before «Σχεδιαζόμενη Μισθοδοτική Κατάσταση»).
 PAYROLL_ROWS = (4, 3, 5, 6)   # 4 = reference PC, 3 = LENOVO-PC, 5 = admin
-PAYROLL_WAIT = 20             # s for the window after a pick (LENOVO-PC: 6.2 s)
+PAYROLL_WAIT = 30             # s for the window after a pick (LENOVO-PC: 6.2 s); v7: 20 → 30
 ATTEMPTS, DELAY = 3, 10
 
 MONTHS = {
@@ -339,7 +342,7 @@ def save_as(f, title, path):
         f.connect_window(window_class="#32770", window_title=title, timeout=5)
         f.fill(path, target="Edit", class_name="Edit", fill_method="message")
         f.click("", class_name="Button", control_id=1, click_method="message")
-        must_close(f, "#32770", title, 15)
+        must_close(f, "#32770", title, 30)          # v7: 15 → 30
     retry(f, save)
 
 
@@ -484,7 +487,7 @@ def export_payroll(f, afm, folder, year, month, n) -> dict:
         problem(f, f"δεν άνοιξε η «Μισθοδοτική Κατάσταση» από την αναζήτηση μενού (δοκιμάστηκαν "
                    f"{list(PAYROLL_ROWS)} γραμμές, {ATTEMPTS} φορές) — πρόσθεσε τον αριθμό γραμμών στο PAYROLL_ROWS",
                 shot=shot)
-    retry(f, lambda f: f.wait_for(PAY[1], class_name=PAY[0], timeout=30))
+    retry(f, lambda f: f.wait_for(PAY[1], class_name=PAY[0], timeout=60))   # v7: 30 → 60
     f.wait(2)
     bring(f, *PAY, timeout=30)
 
@@ -533,7 +536,7 @@ def export_payroll(f, afm, folder, year, month, n) -> dict:
         found.clear()
         if not (f.window_exists("TMessageForm", "Πληροφορία") or f.window_exists("#32770", "Αποθήκευση")):
             pick_menu_button(f, *PAY, "Εξαγωγή σε EXCEL", downs=2)
-        for _ in range(15):
+        for _ in range(45):                     # ~45″ (v7: was ~15″)
             if f.window_exists("TMessageForm", "Πληροφορία"):
                 found["kind"] = "info"
                 return
@@ -551,7 +554,7 @@ def export_payroll(f, afm, folder, year, month, n) -> dict:
     save_as(f, "Αποθήκευση", f"{folder}\\{filename}")
     f.wait(2)
     # «Πληροφορία – Η Εξαγωγή ολοκληρώθηκε με επιτυχία» → ΟΚ
-    if f.window_exists("TMessageForm", timeout=10):
+    if f.window_exists("TMessageForm", timeout=20):        # v7: 10 → 20
         f.connect_window(window_class="TMessageForm", timeout=5)
         f.click("", class_name="TButton", index=0, click_method="message")
         f.wait_for_gone("", class_name="TMessageForm", timeout=10, on_timeout="continue")
@@ -564,7 +567,7 @@ def export_payroll(f, afm, folder, year, month, n) -> dict:
                                timeout=5, required=True, store_as=f"exported_file_{n}")
         if exported["name"] != f"{filename}.xlsx":
             f.rename_file(exported["path"], f"{filename}.xlsx")
-    f.retry(find_export, attempts=6, delay=5)
+    f.retry(find_export, attempts=12, delay=5)       # ~60″ (v7: 6 × 5″)
     xlsx = f"{folder}\\{filename}.xlsx"
     f.log(f"Excel: {xlsx}")
 
@@ -601,10 +604,10 @@ def contributions_pdf(f, afm, folder, year, month) -> dict:
             return
         if not f.window_exists("TfChooseCompanies", "Επιλογή Εταιριών"):
             f.navigate_menu("Ασφαλιστικές Εισφορές ανά Ταμείο", rows=1)   # 1 row (logimate, 09/11/2026)
-        if f.window_exists("TfChooseCompanies", "Επιλογή Εταιριών", timeout=30):
+        if f.window_exists("TfChooseCompanies", "Επιλογή Εταιριών", timeout=60):   # v7: 30 → 60
             f.connect_window(window_class="TfChooseCompanies", window_title="Επιλογή Εταιριών", timeout=5)
             f.click("Επιλογή", class_name="TBitBtn", click_method="message")
-        f.wait_for(EISF[1], class_name=EISF[0], timeout=30)
+        f.wait_for(EISF[1], class_name=EISF[0], timeout=60)   # v7: 30 → 60
     retry(f, open_dialog)
     bring(f, *EISF, timeout=30)
 
@@ -666,7 +669,7 @@ def contributions_pdf(f, afm, folder, year, month) -> dict:
     if not f.window_exists(PDF_DIALOG):
         f.click("", method="relative_coordinates", class_name="TToolBar",
                 offset_x=PDF_BUTTON[0], offset_y=PDF_BUTTON[1], expect_hint="Εξαγωγή σε PDF")
-    if not f.window_exists(PDF_DIALOG, timeout=20):
+    if not f.window_exists(PDF_DIALOG, timeout=45):        # v7: 20 → 45
         shot = f.screenshot(store_as="pdf_button_shot")
         problem(f, "δεν άνοιξε το «Εξαγωγή σε PDF» μετά το κλικ στη γραμμή εργαλείων", shot=shot)
 
@@ -681,7 +684,7 @@ def contributions_pdf(f, afm, folder, year, month) -> dict:
         if f.window_exists(PDF_DIALOG):
             f.connect_window(window_class=PDF_DIALOG, timeout=5)
             f.click("OK", class_name="TButton", click_method="message")
-        f.wait_for("Αποθήκευση", class_name="#32770", timeout=20)
+        f.wait_for("Αποθήκευση", class_name="#32770", timeout=60)   # v7: 20 → 60
     retry(f, ok)
     started = f.now_epoch()
     save_as(f, "Αποθήκευση", f"{path}.pdf")
@@ -689,12 +692,12 @@ def contributions_pdf(f, afm, folder, year, month) -> dict:
     # as a bare «.pdf» in the company's folder, and waiting for «…_ΕΙΣΦΟΡΕΣ_….pdf» failed after 60 s. As for the
     # Μισθοδοτική's Excel: the newest PDF written in the folder since the save is ours → renamed if needed.
     want = f"{afm}_ΕΙΣΦΟΡΕΣ_{year}_{month:02d}.pdf"
-    saved = f.find_file(folder, "*.pdf", newest=True, newer_than=started - 2, timeout=60, required=False,
+    saved = f.find_file(folder, "*.pdf", newest=True, newer_than=started - 2, timeout=120, required=False,   # v7: 60 → 120
                         store_as="contrib_pdf_saved")
     if saved and saved.get("found") in (True, "true") and saved.get("name") != want:
         f.log(f"το PDF εισφορών αποθηκεύτηκε ως «{saved['name']}» — μετονομασία σε «{want}»", level="WARNING")
         f.rename_file(saved["path"], want)
-    f.wait_for_file(f"{path}.pdf", timeout=30, newer_than=started - 2)
+    f.wait_for_file(f"{path}.pdf", timeout=120, newer_than=started - 2)   # v7: 30 → 120
 
     text = f.pdf_text(f"{path}.pdf", store_as="contrib_pdf_text")
     per = re.search(r"Περίοδος:\s*(\S+)\s*-\s*(\S+)", text)
@@ -755,7 +758,7 @@ TOOLBAR_LABELS, DELETE_LABEL = 7, 3
 # on a guess: 09/11/2026 the engine counted 7, nothing was deleted, and that was reported as submitted).
 EMPTY_TOOLBAR_LABELS = ()
 REVIEW = "TuAPDCaseReview"     # «Ελλιπή Στοιχεία Εργαζομένων / Εταιριών / Αιτία μη εμφάνισης εργαζομένων»
-CALC_SECONDS = 240
+CALC_SECONDS = 300               # v7 (Petros 06/12/2026): 240 → 300
 EXPORT_PAGE = {"class_name": "TBitBtn", "text": "Εξαγωγή"}
 # EpsilonSubmit: a window of its own, or INSIDE Epsilon's «Υποβολή ΑΠΔ» (TfESubmitDocs) — 20 and 22/10/2026.
 SUBMIT_WIN = {"window_title": "EpsilonSubmit", "inside_class": "TfESubmitDocs"}
@@ -865,12 +868,12 @@ def open_apd(f, kind):
         if not f.window_exists("TfChooseCompanies", "Επιλογή Εταιριών"):
             f.connect_window(window_class="TfMain", window_title="Μισθοδοσία", timeout=60)
             f.navigate_menu(k["menu"], select=1, on_error="continue")     # the 1st row, any count
-            if f.window_exists("TfChooseCompanies", "Επιλογή Εταιριών", timeout=30):
+            if f.window_exists("TfChooseCompanies", "Επιλογή Εταιριών", timeout=60):   # v7: 30 → 60
                 f.log(f"«{k['menu']}»: 1η γραμμή")
         if f.window_exists("TfChooseCompanies", "Επιλογή Εταιριών"):
             f.connect_window(window_class="TfChooseCompanies", window_title="Επιλογή Εταιριών", timeout=5)
             f.click("Επιλογή", class_name="TBitBtn", click_method="message")
-        if f.window_exists(APD, timeout=30):
+        if f.window_exists(APD, timeout=60):    # v7: 30 → 60
             break
         if attempt < ATTEMPTS - 1:
             f.wait(DELAY)
@@ -1070,7 +1073,7 @@ def export_csl(f, kind, title) -> tuple:
     f.log(f"φάκελος εξαγωγής: {folder}")
     started = f.now_epoch()
     f.click("Εξαγωγή", class_name="TBitBtn", click_method="message")
-    f.wait_for_file(csl, timeout=60, newer_than=started - 1, last_line="EOF", encoding="cp1253", settle=2)
+    f.wait_for_file(csl, timeout=120, newer_than=started - 1, last_line="EOF", encoding="cp1253", settle=2)
     epsilon_message(f, "την «Εξαγωγή»")
     lines = f.read_text_file(csl, encoding="cp1253", store_as=f"csl_{kind}")
     f.log(f"✔ Εξαγωγή: {csl} ({len(lines)} γραμμές)")
@@ -1583,7 +1586,7 @@ def receipt(f, kind, title, year, month, number, started, contrib, folder, name,
     if not pdf or pdf.get("found") not in (True, "true"):
         f.log("αποδεικτικό: δεν βρέθηκε νέο PDF στα Downloads σε 120″", level="WARNING")
         return "ΧΩΡΙΣ ΑΠΟΔΕΙΚΤΙΚΟ (δεν κατέβηκε σε 120″)"
-    f.wait_for_file(pdf["path"], timeout=30, settle=1, on_error="continue")
+    f.wait_for_file(pdf["path"], timeout=120, settle=1, on_error="continue")   # v7: 30 → 120
     # It opens by itself in the PC's PDF app (10/11/2026: Acrobat on the reference PC, Chrome on LENOVO-PC —
     # «report (394).pdf» stayed open in a tab): Acrobat & co. → closed; Chrome / Edge → ONLY its tab closes.
     # kill with on_error=continue: Acrobat's 2nd process can end by itself between listing and killing («PID
@@ -1743,7 +1746,7 @@ def run(f, ctx):
 
         def open_epsilon(f):
             f.open_app(app, window_class="TfAuthentication", window_title="Επιλογή Χρήστη",
-                       wait_ready=True, timeout=60)
+                       wait_ready=True, timeout=120)    # v7: 60 → 120
         retry(f, open_epsilon)
 
         # PICKED from the list (Alt+Down → name → Enter) and read back: on both PCs
@@ -1755,7 +1758,7 @@ def run(f, ctx):
             if f.window_exists("TfAuthentication", "Επιλογή Χρήστη"):
                 f.connect_window(window_class="TfAuthentication", window_title="Επιλογή Χρήστη", timeout=5)
                 f.click("Επιλογή", class_name="TBitBtn", click_method="message")
-            must_close(f, "TfAuthentication", "Επιλογή Χρήστη", 30)
+            must_close(f, "TfAuthentication", "Επιλογή Χρήστη", 60)   # v7: 30 → 60
         retry(f, choose)
 
     with f.phase("select_year"):
@@ -1796,7 +1799,7 @@ def run(f, ctx):
         def company_list(f):
             if not f.window_exists("TfCompanies", "Εταιρίες"):
                 f.navigate_menu("Δημιουργία - διαχείριση εταιριών")
-            f.wait_for("Εταιρίες", class_name="TfCompanies", timeout=30)
+            f.wait_for("Εταιρίες", class_name="TfCompanies", timeout=60)   # v7: 30 → 60
         retry(f, company_list)
         f.wait(3)                                   # the list fills (slower PCs)
 
@@ -1823,7 +1826,7 @@ def run(f, ctx):
                 f.connect_window(window_class="TfMain", window_title="Μισθοδοσία", timeout=5)
                 f.press_key("down")             # first filtered row
                 f.press_key("enter")
-            must_close(f, "TfCompanies", "Εταιρίες", 30)   # still shown: the ΑΦΜ wasn't found → stop
+            must_close(f, "TfCompanies", "Εταιρίες", 60)   # still shown: the ΑΦΜ wasn't found → stop (v7: 30 → 60)
         retry(f, open_it)
 
         # «Επιβεβαίωση» about ΚΑΔ as the company opens → «Όχι», photo, and on.

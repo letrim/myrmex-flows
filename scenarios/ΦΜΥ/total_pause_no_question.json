@@ -1,5 +1,5 @@
 {
-  "description": "fmy.total_pause=yes αλλά η ερώτηση «Είστε σίγουροι;» δεν εμφανίζεται → στοπ, τίποτα δεν υποβλήθηκε, δεν ξανατρέχει",
+  "description": "fmy.total_pause=yes αλλά η ΑΑΔΕ δεν ρωτά «Είστε σίγουροι;» → προειδοποίηση, τελικό «Υποβολή» κανονικά, PDF",
   "vars": {
     "period.year": "2026",
     "period.month": "9",
@@ -111,7 +111,7 @@
       ]
     ],
     "jl10_option_fmy.total_pause": true,
-    "total_pause_page": {"found": "false", "text": "ΠΡΟΣΩΡΙΝΗ ΔΗΛΩΣΗ"},
+    "option_question_page": {"found": "false", "text": "ΠΡΟΣΩΡΙΝΗ ΔΗΛΩΣΗ"},
     "jl10_lines": [
       "0JL10                                                            ",
       "1                                   123456789                                   ",
@@ -120,5 +120,5 @@
       "3222222222                                              00000120000                               0000007000            "
     ]
   },
-  "expect": {"status": "failed", "message_contains": "ΟΛΙΚΗ ΠΑΥΣΗ", "retryable": false}
+  "expect": {"status": "success", "message_contains": "ΤΕΣΤ ΕΤΑΙΡΙΑ ΦΜΥ 09 2026"}
 }

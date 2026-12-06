@@ -111,8 +111,8 @@
       ]
     ],
     "jl10_option_fmy.total_pause": true,
-    "total_pause_page": {"found": "true", "text": "Έχετε επιλέξει \"Ολική παύση απασχόλησης προσωπικού\". Είστε σίγουροι; ΝΑΙ ΟΧΙ"},
-    "total_pause_after": {"found": "true", "text": "Επιτυχής Συναλλαγή"},
+    "option_question_page": {"found": "true", "text": "Έχετε επιλέξει \"Ολική παύση απασχόλησης προσωπικού\". Είστε σίγουροι; ΝΑΙ ΟΧΙ"},
+    "option_question_after_0": {"found": "true", "text": "Επιτυχής Συναλλαγή"},
     "jl10_lines": [
       "0JL10                                                            ",
       "1                                   123456789                                   ",

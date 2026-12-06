@@ -68,10 +68,12 @@ Anything else fails the client; after the final «Υποβολή» (f.committed)
 reported as not to be run again.
 
 Every step is checked (the window opened / closed, the field shows the value,
-the file exists) and retried up to 3 times, 10 s apart. Clicks that can't be
-undone (ΜΕΤΑΦΟΡΤΩΣΗ, Οριστικοποίηση, Υποβολή) are retried only when the button
-was not found: one click that waits for the button as long as 3 attempts would,
-under f.time_limit, never pressed a second time.
+the file exists) and retried up to 3 times, 10 s apart. The ΑΑΔΕ buttons that
+can't be undone (ΜΕΤΑΦΟΡΤΩΣΗ, Οριστικοποίηση, Οριστικοποίηση Υποβολής, Υποβολή)
+— v11, Petros 06/12/2026, the ΑΑΔΕ never accepts the same submission twice: one
+click that waits for the button, then the page is read every second and the
+button is pressed again only after 5 s without progress while it still shows
+(aade_press). Epsilon's «Υπολογισμός» is never pressed twice in a row.
 
 The cloud sends submit=yes|no with every job: yes → submit; anything else
 (no, "", true…) → test, so a job that wasn't meant to submit never does.
@@ -566,34 +568,114 @@ def aade_click_once(f, text, control_type=None, exact=True, timeout=60):
                             timeout=ATTEMPTS * timeout)
 
 
-def total_pause_yes(f) -> bool:
-    """«Ολική παύση απασχόλησης προσωπικού» (fmy.total_pause=yes): after the bottom «Υποβολή» of the ΠΡΟΣΩΡΙΝΗ
-    ΔΗΛΩΣΗ the ΑΑΔΕ page asks «Έχετε επιλέξει "Ολική παύση απασχόλησης προσωπικού". Είστε σίγουροι;» [ΝΑΙ] [ΟΧΙ]
-    (05/12/2026 ΚΑΡΛΗΣ, office Γεωργίου, job #8: the final «Υποβολή» was not found under it, 3 attempts —
-    nothing submitted). Petros 05/12/2026: then press ΝΑΙ.
-    Only after the page shows that question; ONE click, never in a retry, a photo before it. The question not
-    shown → stop: nothing submitted. True when the page already says «Επιτυχής» after ΝΑΙ (then there is no
-    final «Υποβολή» to press)."""
-    page = {}
-    for _ in range(12):                                 # ~60″
-        page = f.browser_page(contains="Είστε σίγουροι", timeout=5, on_error="continue",
-                              store_as="total_pause_page") or {}
-        if str(page.get("found", "")).lower() == "true":
+PRESS_GAP = 5        # ★: s without progress before the same ΑΑΔΕ button is pressed again (Petros 06/12/2026)
+
+
+def aade_text(f, store_as) -> str:
+    """The ΑΑΔΕ page's text on one line; "" when it can't be read (e.g. while it loads)."""
+    page = f.browser_page(timeout=5, on_error="continue", store_as=store_as) or {}
+    return " ".join(str(page.get("text", "")).split())
+
+
+def aade_press(f, text, done, control_type=None, seconds=120, fail=True, after_first=None, key=None) -> int:
+    """★ An ΑΑΔΕ button that can't be undone, pressed until the page moves on (Petros 06/12/2026, «Β με 5
+    δευτερόλεπτα»: the ΑΑΔΕ never accepts the same submission twice). The first press waits for the button as
+    aade_click_once did; `after_first` runs right after it (f.committed for the final «Υποβολή»). Then the page is
+    read every second for up to `seconds`: done(text) or the button gone from the page = moved on. Not moved on
+    PRESS_GAP s after the last press and the button still on the page → pressed again (only when the page could
+    be read). Still stuck at the end → problem (fail=True) or a warning. A page that can't be read for PRESS_GAP s
+    in a row (a message over it, a new page loading) → on without another press, as before v11 (one press).
+    Returns the number of presses."""
+    key = key or text
+    aade_click_once(f, text, control_type, timeout=60)
+    if after_first:
+        after_first()
+    presses, since, unread = 1, 0, 0
+    for _ in range(seconds):
+        f.wait(1)
+        since += 1
+        page = aade_text(f, store_as=f"press_page_{key}")
+        if not page:                            # never press blind
+            unread += 1
+            if unread >= PRESS_GAP:
+                f.log(f"«{text}»: η σελίδα δεν διαβάζεται για {unread}″ μετά το πάτημα — συνεχίζω χωρίς νέο πάτημα")
+                return presses
+            continue
+        unread = 0
+        if done(page) or text not in page:
+            if presses > 1:
+                f.log(f"«{text}»: η σελίδα προχώρησε μετά από {presses} πατήματα")
+            return presses
+        if since >= PRESS_GAP:
+            f.browser_click_uia(text, window_class=FIREFOX, control_type=control_type, exact=True, timeout=2,
+                                on_error="continue")
+            presses, since = presses + 1, 0
+            f.log(f"«{text}»: η σελίδα δεν προχώρησε σε {PRESS_GAP}″ — πάτημα {presses}", level="WARNING")
+    shot = f.screenshot(store_as=f"press_stuck_{key}")
+    msg = f"«{text}»: η σελίδα της ΑΑΔΕ δεν προχώρησε σε {seconds}″ ({presses} πατήματα)"
+    if fail:
+        problem(f, msg, shot=shot)
+    f.log(f"{msg} — φωτογραφία {shot}", level="WARNING")
+    return presses
+
+
+# The ΑΑΔΕ's «Έχετε επιλέξει "…". Είστε σίγουροι;» after the bottom «Υποβολή»: the words that name each box
+# (normalised, see norm). «μερική» too for the 3rd box: Petros calls it «μερική παύση» (23/11, 06/12/2026).
+OPTION_QUESTION_WORDS = {
+    "fmy.amended": ("τροποποιητικ",),
+    "fmy.total_pause": ("ολικη παυση",),
+    "fmy.temp_absence": ("προσωρινη απουσια", "μερικη"),
+}
+
+
+def option_question_yes(f, ctx) -> bool:
+    """«Επιλογές Δήλωσης» chosen by the job (fmy.total_pause / fmy.temp_absence / fmy.amended = yes): after the bottom
+    «Υποβολή» of the ΠΡΟΣΩΡΙΝΗ ΔΗΛΩΣΗ the ΑΑΔΕ page may ask «Έχετε επιλέξει "Ολική παύση απασχόλησης προσωπικού".
+    Είστε σίγουροι;» [ΝΑΙ] [ΟΧΙ] (05/12/2026 ΚΑΡΛΗΣ, office Γεωργίου, job #8: the final «Υποβολή» was not found
+    under it, 3 attempts — nothing submitted). Petros 05/12/2026: then ΝΑΙ; 06/12: «ίσως το ίδιο και στη μερική».
+    - The question names a box the job chose → a photo, ΝΑΙ (aade_press), and look again (one per chosen box).
+    - It names something else → stop before the final «Υποβολή» (a question nobody expected is never answered).
+    - No question → a warning and a photo, then the normal final «Υποβολή» (Petros 06/12/2026: «γιατί να μην
+      υποβάλει; αυτός είναι ο σκοπός μας» — if it did ask unseen, the final «Υποβολή» is hidden under it and is
+      not found: nothing wrong is submitted).
+    True when the page already says «Επιτυχής» after a ΝΑΙ (then there is no final «Υποβολή» to press)."""
+    chosen = [key for key, _ in DECLARATION_OPTIONS if norm(ctx.get(key) or "") == "yes"]
+    answered = []
+    for n in range(len(chosen)):
+        page = {}
+        for _ in range(12 if n == 0 else 3):            # ~60″ for the first question, ~15″ for another one
+            page = f.browser_page(contains="Είστε σίγουροι", timeout=5, on_error="continue",
+                                  store_as="option_question_page") or {}
+            if str(page.get("found", "")).lower() == "true":
+                break
+            f.wait(2)
+        if str(page.get("found", "")).lower() != "true":
             break
+        text = norm(page.get("text", ""))
+        named = [key for key in chosen if key not in answered
+                 and any(w in text for w in OPTION_QUESTION_WORDS[key])]
+        if not named:
+            shot = f.screenshot(store_as="option_question_other_shot")
+            m = re.search(r"εχετε επιλεξει.{0,120}?σιγουροι", text)
+            problem(f, f"ΕΡΩΤΗΣΗ ΑΑΔΕ που δεν ζητήθηκε — «{m.group(0) if m else 'Είστε σίγουροι;'}» — δεν απαντήθηκε, η "
+                       f"δήλωση ΔΕΝ υποβλήθηκε", known=True, shot=shot)
+        shot = f.screenshot(store_as=f"option_question_shot_{n}")
+        # pressed until the question is gone (aade_press: again after 5″ only while «Είστε σίγουροι» still shows)
+        aade_press(f, "ΝΑΙ", lambda t: "Είστε σίγουροι" not in t, seconds=60, key=f"option_yes_{n}")
+        captions = ", ".join(c for k, c in DECLARATION_OPTIONS if k in named)
+        f.log(f"ΑΑΔΕ «Έχετε επιλέξει «{captions}». Είστε σίγουροι;» → ΝΑΙ (φωτογραφία {shot})")
+        f.set_result(f"Ερώτηση ΑΑΔΕ {n + 1}", f"{captions} → ΝΑΙ · φωτογραφία {shot}")
+        answered += named
         f.wait(2)
-    text = " ".join(str(page.get("text", "")).split())
-    if str(page.get("found", "")).lower() != "true" or "Ολική παύση" not in text:
-        shot = f.screenshot(store_as="total_pause_missing_shot")
-        problem(f, "ΟΛΙΚΗ ΠΑΥΣΗ — δεν εμφανίστηκε η ερώτηση της ΑΑΔΕ «Ολική παύση … Είστε σίγουροι;» μετά το "
-                   "«Υποβολή» της προσωρινής δήλωσης — η δήλωση ΔΕΝ υποβλήθηκε· έλεγχος στην ΑΑΔΕ",
-                known=True, shot=shot)
-    shot = f.screenshot(store_as="total_pause_question_shot")
-    aade_click_once(f, "ΝΑΙ", timeout=30)              # ONE click, waits up to 90″ for it
-    f.log(f"ΑΑΔΕ «Ολική παύση … Είστε σίγουροι;» → ΝΑΙ (φωτογραφία {shot})")
-    f.set_result("Ολική παύση", f"ερώτηση ΑΑΔΕ → ΝΑΙ · φωτογραφία {shot}")
-    f.wait(5)
-    after = f.browser_page(contains="Επιτυχής", on_error="continue", store_as="total_pause_after") or {}
-    return str(after.get("found", "")).lower() == "true"
+        after = f.browser_page(contains="Επιτυχής", on_error="continue", store_as=f"option_question_after_{n}") or {}
+        if str(after.get("found", "")).lower() == "true":
+            return True
+    if not answered:
+        shot = f.screenshot(store_as="option_question_missing_shot")
+        f.log(f"Επιλογές Δήλωσης: η ΑΑΔΕ δεν ρώτησε «Είστε σίγουροι;» — συνεχίζω στο τελικό «Υποβολή» "
+              f"(φωτογραφία {shot})", level="WARNING")
+        f.set_result("Ερώτηση ΑΑΔΕ", f"καμία · φωτογραφία {shot}")
+    return False
 
 
 def open_payroll_window(f) -> bool:
@@ -1040,13 +1122,17 @@ def run(f, ctx):
                               f"στάλθηκε στην ΑΑΔΕ. Φωτογραφία: {shot}")
 
         with f.phase("aade_certificate"):
-            aade_click_once(f, "ΜΕΤΑΦΟΡΤΩΣΗ", "Button", timeout=60)
-            f.wait(5)
+            # v11 (Petros 06/12/2026): every ★ button is pressed until the page moves on (aade_press: read every
+            # second, pressed again after 5″ without progress). After «ΜΕΤΑΦΟΡΤΩΣΗ» comes «ΛΙΣΤΑ ΥΠΟΒΟΛΩΝ» (Petros).
+            aade_press(f, "ΜΕΤΑΦΟΡΤΩΣΗ", lambda t: "ΛΙΣΤΑ ΥΠΟΒΟΛΩΝ" in t.upper(), "Button")
+            upload_shot = f.screenshot(store_as="after_upload_shot")      # what the page shows (to confirm it)
+            f.log(f"μετά τη «ΜΕΤΑΦΟΡΤΩΣΗ» (φωτογραφία {upload_shot}): "
+                  f"{aade_text(f, store_as='after_upload_page')[:300]}")
             aade_click(f, "ΛΙΣΤΑ ΥΠΟΒΟΛΩΝ", "Button", exact=False, timeout=60)
             f.wait(5)
-            aade_click_once(f, "Οριστικοποίηση", timeout=60)
-            f.wait(5)
-            aade_click_once(f, "Οριστικοποίηση Υποβολής", timeout=60)
+            aade_press(f, "Οριστικοποίηση", lambda t: "Οριστικοποίηση Υποβολής" in t)
+            # moved on = its «OK» shows (it may stand over the page) or the button is gone
+            aade_press(f, "Οριστικοποίηση Υποβολής", lambda t: re.search(r"\bOK\b", t) is not None)
             f.set_result("βεβαίωση", "οριστικοποιήθηκε")
             f.wait(1)
             with f.time_limit(120):
@@ -1084,13 +1170,21 @@ def run(f, ctx):
                                         index=1, use_invoke=False, timeout=60)
             retry(f, temporary)
             f.wait(2)
-            # v11: «Ολική παύση» → the ΑΑΔΕ question «Είστε σίγουροι;» → ΝΑΙ (total_pause_yes)
-            done_by_yes = norm(ctx.get("fmy.total_pause") or "") == "yes" and total_pause_yes(f)
-            if not done_by_yes:
-                aade_click_once(f, "Υποβολή", "Button", timeout=30)   # the final one: can't be undone
-            f.committed("ΥΠΟΒΛΗΘΗΚΕ στην ΑΑΔΕ — αν λείπει το PDF, κατέβασμα από ΑΑΔΕ· να ΜΗΝ ξανατρέξει")
-            f.set_result("Υποβολή", f.now())
-            f.wait(5)
+            # v11: a chosen «Επιλογή Δήλωσης» → the ΑΑΔΕ question «Είστε σίγουροι;» → ΝΑΙ (option_question_yes)
+            done_by_yes = any(norm(ctx.get(key) or "") == "yes" for key, _ in DECLARATION_OPTIONS) \
+                and option_question_yes(f, ctx)
+
+            def committed():
+                f.committed("ΥΠΟΒΛΗΘΗΚΕ στην ΑΑΔΕ — αν λείπει το PDF, κατέβασμα από ΑΑΔΕ· να ΜΗΝ ξανατρέξει")
+                f.set_result("Υποβολή", f.now())
+            if done_by_yes:
+                committed()
+            else:
+                # the final one: committed right after the FIRST press; pressed again (5″) only while the page
+                # shows no «Επιτυχής» and can be read; never a failure here (it may already be submitted)
+                aade_press(f, "Υποβολή", lambda t: "Επιτυχής" in t, "Button", seconds=60, fail=False,
+                           after_first=committed, key="final_submit")
+            f.wait(2)
 
             page = f.browser_page(contains="Επιτυχής", on_error="continue") or {}
             if "Επιτυχής" in page.get("text", ""):

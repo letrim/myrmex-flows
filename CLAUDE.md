@@ -116,9 +116,16 @@ HyperM/Firefox between clients and the cloud report are the engine's job.
    ΜΕΤΑΦΟΡΤΩΣΗ). Without `submit` (a local run) it submits; `test=yes` always
    wins. **Never remove the `submit` param or fail on it**: every cloud job would
    fail. A flow must never turn a missing or unexpected value into a submission.
-4. **Clicks that can't be undone** (ΜΕΤΑΦΟΡΤΩΣΗ, Οριστικοποίηση, final Υποβολή)
-   **never inside `f.retry`**: one click whose `timeout` covers the attempts,
-   inside `with f.time_limit(…):`.
+4. **Clicks that can't be undone** **never inside `f.retry`**: one click whose
+   `timeout` covers the attempts, inside `with f.time_limit(…):`.
+   Exception (Petros 06/12/2026, ΦΜΥ v11): the ΑΑΔΕ buttons of the ΦΜΥ
+   (ΜΕΤΑΦΟΡΤΩΣΗ, Οριστικοποίηση, Οριστικοποίηση Υποβολής, final Υποβολή) — the
+   ΑΑΔΕ never accepts the same submission twice — go through `aade_press`: one
+   click, then the page is read every second and the button is pressed again
+   only after 5 s without progress while it still shows; never when the page
+   can't be read. `f.committed` right after the FIRST press of the final
+   Υποβολή. Epsilon's «Υπολογισμός» and the ΑΠΔ's «Υποβολή & Έκδοση
+   Αποδεικτικού» (ΕΦΚΑ) stay ONE press.
 5. **Right after the final Υποβολή: `f.committed("υποβλήθηκε στην ΑΑΔΕ")`.**
 6. **Never answer a dialog the flow didn't expect.** Answer only dialogs
    identified by class and title; anything else → photo and `f.fail`.
@@ -205,12 +212,15 @@ flow. **Never put a key file or its passphrase in git or in a flow.**
 
 ## Current work (25/11/2026)
 
-- `flows\ΑΠΔ.py` = cloud «ΑΠΔ» **v6**, `flows\ΦΜΥ.py` = cloud «ΦΜΥ» **v11** (MIN_SDK 1.4,
-  agent 0.4.2). The next version starts from these files.
-- ΦΜΥ v11 (06/12/2026, waiting for Lefteris's signature): «Ολική παύση» → ΝΑΙ to the ΑΑΔΕ question
-  «Είστε σίγουροι;» (one click, only after the page shows it); longer waits for windows and files
-  («Υπολογισμός» 300″, EWebDriver «Πληροφορία» ~150″, Epsilon windows 60″, JL10 / PDF 120″). Waits for
-  messages that may not come, and the irreversible ΑΑΔΕ clicks, are unchanged.
+- `flows\ΑΠΔ.py` = cloud «ΑΠΔ» **v7**, `flows\ΦΜΥ.py` = cloud «ΦΜΥ» **v11** (MIN_SDK 1.4,
+  agent 0.4.2), both waiting for Lefteris's signature. The next version starts from these files.
+- ΦΜΥ v11 (06/12/2026): a chosen «Επιλογή Δήλωσης» (Ολική παύση / Προσωρινή απουσία = «μερική» / Τροποποιητική)
+  → ΝΑΙ to the ΑΑΔΕ question «Έχετε επιλέξει "…". Είστε σίγουροι;» only when it names a box the job chose; one
+  about something else → stop; no question → the normal final Υποβολή (option_question_yes); the ΑΑΔΕ ★ buttons through `aade_press` (rule 4); after ΜΕΤΑΦΟΡΤΩΣΗ the page's text and a photo
+  go to the log (to confirm «ΛΙΣΤΑ ΥΠΟΒΟΛΩΝ» is the sign); longer waits for windows and files
+  («Υπολογισμός» 300″, EWebDriver «Πληροφορία» ~150″, Epsilon windows 60″, JL10 / PDF 120″).
+- ΑΠΔ v7 (06/12/2026): the same longer waits only (CALC_SECONDS 300, windows 60″, CSL01 / PDF 120″).
+- Waits for messages that may not come are unchanged in both.
 - The cloud's per-company buttons reach the flow as job params, `yes` / `no` like
   `submit`: ΑΠΔ `review.accept`, ΦΜΥ `fmy.amended`, `fmy.total_pause`, `fmy.temp_absence`.
   The cloud splits a job so every job has one value of each. **Never rename these params**
