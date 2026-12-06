@@ -88,7 +88,10 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from myrmex_agent.sdk import Param       # Myrmex 0.4.0 (20/11/2026; was logimate_agent.sdk)
 
-FLOW_VERSION = "10"       # cloud «ΦΜΥ»: 10 = Petros's local line (JL10 0-ΦΜΥ rule 11/11, problem() messages,
+FLOW_VERSION = "11"       # cloud «ΦΜΥ»: 11 = «Ολική παύση» → ΝΑΙ to the ΑΑΔΕ question (ΚΑΡΛΗΣ 05/12) + longer
+                          # waits for windows / files (Petros 05-06/12/2026: «Υπολογισμός» 300″, «Πληροφορία» ~150″,
+                          # Epsilon windows 60″, JL10 120″, PDF 120″ …; a disabled 2nd «Υπολογισμός» waits, never fails);
+                          # 10 = Petros's local line (JL10 0-ΦΜΥ rule 11/11, problem() messages,
                           # ΑΣΥΜΦΩΝΙΑ = problem, PDF name 20/11, retryable / delete_file, Επιλογές Δήλωσης 23/11) merged
                           # with Lefteris's v9 (Hyper or Extra, JL10 beside the exe, no local paths in fail messages) —
                           # 24/11/2026; 9 (Lefteris) = Hyper or Extra, fail_shot; 8 = the receipt also to the cloud
@@ -139,7 +142,7 @@ EPSILON_USER = "logimate"     # empty password; made by ΧΡΗΣΤΗΣ_epsilon.p
 # «Μισθοδοτική Κατάσταση»: rows of the search list, most likely first. The pick
 # is always rows - 1 (the row before «Σχεδιαζόμενη Μισθοδοτική Κατάσταση»).
 PAYROLL_ROWS = (4, 3, 5, 6)   # 4 = reference PC, 3 = LENOVO-PC, 5 = admin
-PAYROLL_WAIT = 20             # s for the window after a pick (LENOVO-PC: 6.2 s)
+PAYROLL_WAIT = 30             # s for the window after a pick (LENOVO-PC: 6.2 s); v11: 20 → 30
 FIREFOX = "MozillaWindowClass"
 FMY_INDEX, PSIF_INDEX = 8, 9  # TcxDBTextEdit of «Αποθηκευμένα στοιχεία», 1-based, hidden ones counted
 ATTEMPTS, DELAY = 3, 10
@@ -404,7 +407,7 @@ def save_as(f, title, path):
         f.connect_window(window_class="#32770", window_title=title, timeout=5)
         f.fill(path, target="Edit", class_name="Edit", fill_method="message")
         f.click("", class_name="Button", control_id=1, click_method="message")
-        must_close(f, "#32770", title, 15)
+        must_close(f, "#32770", title, 30)          # v11: 15 → 30
     retry(f, save)
 
 
@@ -563,6 +566,36 @@ def aade_click_once(f, text, control_type=None, exact=True, timeout=60):
                             timeout=ATTEMPTS * timeout)
 
 
+def total_pause_yes(f) -> bool:
+    """«Ολική παύση απασχόλησης προσωπικού» (fmy.total_pause=yes): after the bottom «Υποβολή» of the ΠΡΟΣΩΡΙΝΗ
+    ΔΗΛΩΣΗ the ΑΑΔΕ page asks «Έχετε επιλέξει "Ολική παύση απασχόλησης προσωπικού". Είστε σίγουροι;» [ΝΑΙ] [ΟΧΙ]
+    (05/12/2026 ΚΑΡΛΗΣ, office Γεωργίου, job #8: the final «Υποβολή» was not found under it, 3 attempts —
+    nothing submitted). Petros 05/12/2026: then press ΝΑΙ.
+    Only after the page shows that question; ONE click, never in a retry, a photo before it. The question not
+    shown → stop: nothing submitted. True when the page already says «Επιτυχής» after ΝΑΙ (then there is no
+    final «Υποβολή» to press)."""
+    page = {}
+    for _ in range(12):                                 # ~60″
+        page = f.browser_page(contains="Είστε σίγουροι", timeout=5, on_error="continue",
+                              store_as="total_pause_page") or {}
+        if str(page.get("found", "")).lower() == "true":
+            break
+        f.wait(2)
+    text = " ".join(str(page.get("text", "")).split())
+    if str(page.get("found", "")).lower() != "true" or "Ολική παύση" not in text:
+        shot = f.screenshot(store_as="total_pause_missing_shot")
+        problem(f, "ΟΛΙΚΗ ΠΑΥΣΗ — δεν εμφανίστηκε η ερώτηση της ΑΑΔΕ «Ολική παύση … Είστε σίγουροι;» μετά το "
+                   "«Υποβολή» της προσωρινής δήλωσης — η δήλωση ΔΕΝ υποβλήθηκε· έλεγχος στην ΑΑΔΕ",
+                known=True, shot=shot)
+    shot = f.screenshot(store_as="total_pause_question_shot")
+    aade_click_once(f, "ΝΑΙ", timeout=30)              # ONE click, waits up to 90″ for it
+    f.log(f"ΑΑΔΕ «Ολική παύση … Είστε σίγουροι;» → ΝΑΙ (φωτογραφία {shot})")
+    f.set_result("Ολική παύση", f"ερώτηση ΑΑΔΕ → ΝΑΙ · φωτογραφία {shot}")
+    f.wait(5)
+    after = f.browser_page(contains="Επιτυχής", on_error="continue", store_as="total_pause_after") or {}
+    return str(after.get("found", "")).lower() == "true"
+
+
 def open_payroll_window(f) -> bool:
     """«Μισθοδοτική Κατάσταση» from the menu search, on any PC: the row before
     the last, checked by the number of rows (see PAYROLL_ROWS). A list with
@@ -620,7 +653,7 @@ def run(f, ctx):
 
         def open_epsilon(f):
             f.open_app(app, window_class="TfAuthentication", window_title="Επιλογή Χρήστη",
-                       wait_ready=True, timeout=60)
+                       wait_ready=True, timeout=120)    # v11: 60 → 120
         retry(f, open_epsilon)
 
         # PICKED from the list (Alt+Down → name → Enter) and read back: on both PCs
@@ -632,7 +665,7 @@ def run(f, ctx):
             if f.window_exists("TfAuthentication", "Επιλογή Χρήστη"):
                 f.connect_window(window_class="TfAuthentication", window_title="Επιλογή Χρήστη", timeout=5)
                 f.click("Επιλογή", class_name="TBitBtn", click_method="message")
-            must_close(f, "TfAuthentication", "Επιλογή Χρήστη", 30)
+            must_close(f, "TfAuthentication", "Επιλογή Χρήστη", 60)   # v11: 30 → 60
         retry(f, choose)
 
     with f.phase("select_year"):
@@ -673,7 +706,7 @@ def run(f, ctx):
         def company_list(f):
             if not f.window_exists("TfCompanies", "Εταιρίες"):
                 f.navigate_menu("Δημιουργία - διαχείριση εταιριών")
-            f.wait_for("Εταιρίες", class_name="TfCompanies", timeout=30)
+            f.wait_for("Εταιρίες", class_name="TfCompanies", timeout=60)   # v11: 30 → 60
         retry(f, company_list)
         f.wait(3)                                   # the list fills (slower PCs)
 
@@ -700,7 +733,7 @@ def run(f, ctx):
                 f.connect_window(window_class="TfMain", window_title="Μισθοδοσία", timeout=5)
                 f.press_key("down")             # first filtered row
                 f.press_key("enter")
-            must_close(f, "TfCompanies", "Εταιρίες", 30)   # still shown: the ΑΦΜ wasn't found → stop
+            must_close(f, "TfCompanies", "Εταιρίες", 60)   # still shown: the ΑΦΜ wasn't found → stop (v11: 30 → 60)
         retry(f, open_it)
 
         # «Επιβεβαίωση» about ΚΑΔ as the company opens → «Όχι», photo, and on.
@@ -788,7 +821,7 @@ def run(f, ctx):
             found.clear()
             if not (f.window_exists("TMessageForm", "Πληροφορία") or f.window_exists("#32770", "Αποθήκευση")):
                 pick_menu_button(f, *PAY, "Εξαγωγή σε EXCEL", downs=2)
-            for _ in range(15):
+            for _ in range(45):                 # ~45″ (v11: was ~15″)
                 if f.window_exists("TMessageForm", "Πληροφορία"):
                     found["kind"] = "info"
                     return
@@ -806,7 +839,7 @@ def run(f, ctx):
         save_as(f, "Αποθήκευση", f"{folder}\\{filename}")
         f.wait(2)
         # «Πληροφορία – Η Εξαγωγή ολοκληρώθηκε με επιτυχία» → ΟΚ
-        if f.window_exists("TMessageForm", timeout=10):
+        if f.window_exists("TMessageForm", timeout=20):        # v11: 10 → 20
             f.connect_window(window_class="TMessageForm", timeout=5)
             f.click("", class_name="TButton", index=0, click_method="message")
             f.wait_for_gone("", class_name="TMessageForm", timeout=10, on_timeout="continue")
@@ -823,7 +856,7 @@ def run(f, ctx):
                                    timeout=5, required=True, store_as="exported_file")
             if exported["name"] != f"{filename}.xlsx":
                 f.rename_file(exported["path"], f"{filename}.xlsx")
-        f.retry(find_export, attempts=6, delay=5)
+        f.retry(find_export, attempts=12, delay=5)       # ~60″ (v11: 6 × 5″)
         xlsx = f"{folder}\\{filename}.xlsx"
         f.log(f"Excel: {xlsx}")
 
@@ -837,7 +870,7 @@ def run(f, ctx):
                 return
             if not f.window_exists("TfChooseCompanies", "Επιλογή Εταιριών"):
                 f.navigate_menu("Μηνιαίες Βεβαιώσεις Αποδοχών", rows=1)   # 1 row on both PCs
-            f.wait_for("Επιλογή Εταιριών", class_name="TfChooseCompanies", timeout=30)
+            f.wait_for("Επιλογή Εταιριών", class_name="TfChooseCompanies", timeout=60)   # v11: 30 → 60
         retry(f, open_choose)
         f.wait(1)
 
@@ -869,11 +902,15 @@ def run(f, ctx):
                           f"Φωτογραφία {shot}")
 
         # «Υπολογισμός» → «Αποθηκευμένα στοιχεία» (LENOVO-PC 2.5 s, reference 9.7 s).
+        # v11 (Petros 05/12/2026): 120″ → 300″. 04/12/2026 ΕΥΘΥΜΙΟΥ (Tax Analytics, 3 jobs): the window opened
+        # just after 120″ with the right 959,45; the 2nd «Υπολογισμός» then found the button DISABLED
+        # (UIA -2147220992) and the client failed. A disabled button = still calculating → wait, don't fail.
         f.click("Υπολογισμός", class_name="TcxButton", click_method="message")
-        if not f.window_exists("TfJL10Edit", "Αποθηκευμένα στοιχεία", timeout=120):
-            f.log("«Υπολογισμός»: δεν άνοιξαν τα «Αποθηκευμένα στοιχεία» σε 120s — ξανά", level="WARNING")
+        if not f.window_exists("TfJL10Edit", "Αποθηκευμένα στοιχεία", timeout=300):
+            f.log("«Υπολογισμός»: δεν άνοιξαν τα «Αποθηκευμένα στοιχεία» σε 300s — ξανά", level="WARNING")
             with f.time_limit(60):
-                f.uia_click("Υπολογισμός", window_class="TfJL10", fallback_click=False, timeout=10)
+                f.uia_click("Υπολογισμός", window_class="TfJL10", fallback_click=False, timeout=10,
+                            on_error="continue")    # disabled = Epsilon still calculating → just wait
             f.wait_for("Αποθηκευμένα στοιχεία", class_name="TfJL10Edit", timeout=120)
         f.log("«Υπολογισμός»: άνοιξαν τα «Αποθηκευμένα στοιχεία»")
         f.wait(1)
@@ -919,14 +956,14 @@ def run(f, ctx):
                 if not f.window_exists("#32770", "Αποθήκευση"):
                     f.connect_window(window_class=SAVED[0], window_title=SAVED[1], timeout=30)
                     f.click("Εξαγωγή", class_name="TcxButton", click_method="message")
-                f.wait_for("Αποθήκευση", class_name="#32770", timeout=20)
+                f.wait_for("Αποθήκευση", class_name="#32770", timeout=60)   # v11: 20 → 60
             retry(f, export_file)
 
             def save_file(f):
                 if f.window_exists("#32770", "Αποθήκευση"):
                     f.connect_window(window_class="#32770", window_title="Αποθήκευση", timeout=5)
                     f.click("", class_name="Button", control_id=1, click_method="message")   # id 1
-                must_close(f, "#32770", "Αποθήκευση", 10)
+                must_close(f, "#32770", "Αποθήκευση", 30)   # v11: 10 → 30
             retry(f, save_file)
             # Reference PC: a question about the file (→ Ναι), then ΟΚ. LENOVO-PC:
             # only «Πληροφορία – Η εξαγωγή ολοκληρώθηκε επιτυχώς» (→ its ΟΚ).
@@ -934,7 +971,7 @@ def run(f, ctx):
             message_answer(f, None, ["ΟΚ", "OK"], 0, 10)
 
         with f.phase("check_jl10"):
-            f.wait_for_file(jl10, newer_than=export_started, timeout=30)
+            f.wait_for_file(jl10, newer_than=export_started, timeout=120)   # v11: 30 → 120
             lines = f.read_text_file(jl10, encoding="cp1253", store_as="jl10_lines")
             problems = jl10_problems(f, lines, afm, payroll["employees"], fmy_xlsx)
             if problems:
@@ -955,7 +992,9 @@ def run(f, ctx):
                 if not (f.window_exists("#32770", "Πληροφορία") or f.window_exists("TMessageForm", "Επιβεβαίωση")):
                     pick_menu_button(f, *SAVED, "Υποβολή Αρχείου", downs=1)
                 message_answer(f, "Επιβεβαίωση", ["Όχι"], 1, 10)
-                for _ in range(10):                     # ~70″, as before
+                # v11: ~70″ → ~150″ (05/12/2026 office Γεωργίου: 15 clients in a row got no «Πληροφορία» in
+                # 2 × ~70″ for 1½ hours, all went through on the cloud's next attempt)
+                for _ in range(19):
                     if f.window_exists("#32770", "Πληροφορία", timeout=5):
                         break
                     page = f.browser_page(contains="λανθασμένο όνομα χρήστη", timeout=3, on_error="continue",
@@ -985,7 +1024,7 @@ def run(f, ctx):
             # fail in the middle.
             uia_ok = True
             try:
-                f.browser_focus_uia(window_class=FIREFOX, focus="document", timeout=30)
+                f.browser_focus_uia(window_class=FIREFOX, focus="document", timeout=60)   # v11: 30 → 60
             except RuntimeError as e:
                 uia_ok = False
                 f.log(f"UIA: {e}", level="WARNING")
@@ -1028,7 +1067,7 @@ def run(f, ctx):
             if f.window_exists("#32770", "Σφάλμα", timeout=10):
                 dialog_ok(f, "Σφάλμα", 5)
                 return finish(f, "ΗΔΗ ΥΠΟΒΕΒΛΗΜΕΝΟΣ — έχει καταχωρηθεί ξανά (η βεβαίωση οριστικοποιήθηκε ξανά)")
-            dialog_ok(f, "Πληροφορία", 60)   # LENOVO-PC: after 21 s
+            dialog_ok(f, "Πληροφορία", 120)  # LENOVO-PC: after 21 s (v11: 60 → 120)
             f.wait(2)
 
         with f.phase("aade_submit"):
@@ -1045,7 +1084,10 @@ def run(f, ctx):
                                         index=1, use_invoke=False, timeout=60)
             retry(f, temporary)
             f.wait(2)
-            aade_click_once(f, "Υποβολή", "Button", timeout=30)       # the final one: can't be undone
+            # v11: «Ολική παύση» → the ΑΑΔΕ question «Είστε σίγουροι;» → ΝΑΙ (total_pause_yes)
+            done_by_yes = norm(ctx.get("fmy.total_pause") or "") == "yes" and total_pause_yes(f)
+            if not done_by_yes:
+                aade_click_once(f, "Υποβολή", "Button", timeout=30)   # the final one: can't be undone
             f.committed("ΥΠΟΒΛΗΘΗΚΕ στην ΑΑΔΕ — αν λείπει το PDF, κατέβασμα από ΑΑΔΕ· να ΜΗΝ ξανατρέξει")
             f.set_result("Υποβολή", f.now())
             f.wait(5)
@@ -1070,7 +1112,7 @@ def run(f, ctx):
                 for attempt in range(ATTEMPTS):
                     if not f.window_exists("#32770", "Εκτύπωση"):
                         f.browser_print(on_error="continue")
-                    if f.window_exists("#32770", "Εκτύπωση", timeout=15):
+                    if f.window_exists("#32770", "Εκτύπωση", timeout=45):   # v11: 15 → 45
                         opened = True
                         break
                     if attempt < ATTEMPTS - 1:
@@ -1092,7 +1134,7 @@ def run(f, ctx):
                         with f.time_limit(90):
                             f.browser_click_uia("Εκτύπωση", window_class=FIREFOX, control_type="Button",
                                                 exact=True, index=0, timeout=30)
-                    f.wait_for("Εκτύπωση", class_name="#32770", timeout=15)
+                    f.wait_for("Εκτύπωση", class_name="#32770", timeout=45)   # v11: 15 → 45
                 retry(f, open_print)
 
             # «Εκτύπωση»: Microsoft Print to PDF (the default printer differs per PC:
@@ -1106,7 +1148,7 @@ def run(f, ctx):
                 f.select("Microsoft Print to PDF", target="ComboBox", class_name="ComboBox", index=0,
                          select_method="message")
                 f.click("", class_name="Button", control_id=1, click_method="message")
-                f.wait_for(SAVE_PDF, class_name="#32770", timeout=15)
+                f.wait_for(SAVE_PDF, class_name="#32770", timeout=45)   # v11: 15 → 45
             retry(f, printer)
 
             def pdf_file_name(f):
@@ -1114,7 +1156,7 @@ def run(f, ctx):
                 f.fill(path, target="Edit", class_name="Edit", fill_method="message")
             retry(f, pdf_file_name)
             f.click("", class_name="Button", control_id=1, click_method="message")   # «&Αποθήκευση» = id 1
-            f.wait_for_file(f"{path}.pdf", timeout=60)
+            f.wait_for_file(f"{path}.pdf", timeout=120)   # v11: 60 → 120
             f.set_result("PDF", f"{path}.pdf")
             attach_receipt(f, f"{path}.pdf", "αποδεικτικό")   # Lefteris v8: the PDF to the cloud («Υποβολές»)
             delete_work_files(f, [xlsx], folder, [f"{afm}_{year}_{month}_*.xlsx"])   # Petros 20/11: only the PDF stays

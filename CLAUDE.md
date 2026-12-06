@@ -205,8 +205,12 @@ flow. **Never put a key file or its passphrase in git or in a flow.**
 
 ## Current work (25/11/2026)
 
-- `flows\ΑΠΔ.py` = cloud «ΑΠΔ» **v5**, `flows\ΦΜΥ.py` = cloud «ΦΜΥ» **v10** (MIN_SDK 1.4,
+- `flows\ΑΠΔ.py` = cloud «ΑΠΔ» **v6**, `flows\ΦΜΥ.py` = cloud «ΦΜΥ» **v11** (MIN_SDK 1.4,
   agent 0.4.2). The next version starts from these files.
+- ΦΜΥ v11 (06/12/2026, waiting for Lefteris's signature): «Ολική παύση» → ΝΑΙ to the ΑΑΔΕ question
+  «Είστε σίγουροι;» (one click, only after the page shows it); longer waits for windows and files
+  («Υπολογισμός» 300″, EWebDriver «Πληροφορία» ~150″, Epsilon windows 60″, JL10 / PDF 120″). Waits for
+  messages that may not come, and the irreversible ΑΑΔΕ clicks, are unchanged.
 - The cloud's per-company buttons reach the flow as job params, `yes` / `no` like
   `submit`: ΑΠΔ `review.accept`, ΦΜΥ `fmy.amended`, `fmy.total_pause`, `fmy.temp_absence`.
   The cloud splits a job so every job has one value of each. **Never rename these params**
