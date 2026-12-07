@@ -73,7 +73,10 @@ can't be undone (ΜΕΤΑΦΟΡΤΩΣΗ, Οριστικοποίηση, Ορισ�
 — v11, Petros 06/12/2026, the ΑΑΔΕ never accepts the same submission twice: one
 click that waits for the button, then the page is read every second and the
 button is pressed again only after 5 s without progress while it still shows
-(aade_press). Epsilon's «Υπολογισμός» is never pressed twice in a row.
+(aade_press). v12: the βεβαίωση's Οριστικοποίηση → Οριστικοποίηση Υποβολής → OK
+count only when the NEXT step shows (aade_finalize_step) — an unreadable page or a
+missing button is never «moved on» — else a problem before the δήλωση.
+Epsilon's «Υπολογισμός» is never pressed twice in a row.
 
 The cloud sends submit=yes|no with every job: yes → submit; anything else
 (no, "", true…) → test, so a job that wasn't meant to submit never does.
@@ -90,7 +93,10 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from myrmex_agent.sdk import Param       # Myrmex 0.4.0 (20/11/2026; was logimate_agent.sdk)
 
-FLOW_VERSION = "11"       # cloud «ΦΜΥ»: 11 = «Ολική παύση» → ΝΑΙ to the ΑΑΔΕ question (ΚΑΡΛΗΣ 05/12) + longer
+FLOW_VERSION = "12"       # cloud «ΦΜΥ»: 12 = the βεβαίωση's finalization (Οριστικοποίηση → Οριστικοποίηση Υποβολής
+                          # → OK): each pressed again every 5″ until the NEXT step shows, the «OK» never skipped,
+                          # else a problem before the δήλωση (1618 DEVELOPMENT, Tax Analytics #19/#20 07/12/2026:
+                          # «δεν έχει υποβληθεί αρχείο»); 11 = «Ολική παύση» → ΝΑΙ to the ΑΑΔΕ question (ΚΑΡΛΗΣ 05/12) + longer
                           # waits for windows / files (Petros 05-06/12/2026: «Υπολογισμός» 300″, «Πληροφορία» ~150″,
                           # Epsilon windows 60″, JL10 120″, PDF 120″ …; a disabled 2nd «Υπολογισμός» waits, never fails);
                           # 10 = Petros's local line (JL10 0-ΦΜΥ rule 11/11, problem() messages,
@@ -619,6 +625,37 @@ def aade_press(f, text, done, control_type=None, seconds=120, fail=True, after_f
     return presses
 
 
+OK_ON_PAGE = re.compile(r"\bOK\b")
+
+
+def aade_finalize_step(f, text, next_seen, next_name, control_type=None, seconds=120) -> int:
+    """v12 (Petros 07/12/2026, 1618 DEVELOPMENT: «δεν έκανε οριστικοποίηση αρχείου»): a button of the
+    βεβαίωση's finalization counts as pressed ONLY when the next step shows on the page (next_seen(text)).
+    Until then it is pressed again every PRESS_GAP s. A page that can't be read is NOT «moved on», nor is a
+    button that just went missing (v11 took both as done and wrote «οριστικοποιήθηκε» anyway). No next step in
+    `seconds` → photo + problem, before the δήλωση's «Υποβολή Αρχείου» (nothing of the δήλωση was sent, so the
+    cloud may run it again). Returns the number of presses."""
+    aade_click_once(f, text, control_type, timeout=60)
+    presses, since = 1, 0
+    for _ in range(seconds):
+        f.wait(1)
+        since += 1
+        page = aade_text(f, store_as=f"finalize_page_{text}")
+        if page and next_seen(page):
+            if presses > 1:
+                f.log(f"«{text}»: εμφανίστηκε {next_name} μετά από {presses} πατήματα")
+            return presses
+        if since >= PRESS_GAP:
+            f.browser_click_uia(text, window_class=FIREFOX, control_type=control_type, exact=True, timeout=2,
+                                on_error="continue")
+            presses, since = presses + 1, 0
+            f.log(f"«{text}»: δεν εμφανίστηκε {next_name} σε {PRESS_GAP} δευτ. — πάτημα {presses}", level="WARNING")
+    shot = f.screenshot(store_as=f"finalize_stuck_{text}")
+    problem(f, f"Η ΟΡΙΣΤΙΚΟΠΟΙΗΣΗ ΔΕΝ ΟΛΟΚΛΗΡΩΘΗΚΕ — μετά το «{text}» δεν εμφανίστηκε {next_name} σε {seconds} "
+               f"δευτ. ({presses} πατήματα) — η δήλωση δεν στάλθηκε", shot=shot)
+    return presses
+
+
 # The ΑΑΔΕ's «Έχετε επιλέξει "…". Είστε σίγουροι;» after the bottom «Υποβολή»: the words that name each box
 # (normalised, see norm). «μερική» too for the 3rd box: Petros calls it «μερική παύση» (23/11, 06/12/2026).
 OPTION_QUESTION_WORDS = {
@@ -1130,14 +1167,14 @@ def run(f, ctx):
                   f"{aade_text(f, store_as='after_upload_page')[:300]}")
             aade_click(f, "ΛΙΣΤΑ ΥΠΟΒΟΛΩΝ", "Button", exact=False, timeout=60)
             f.wait(5)
-            aade_press(f, "Οριστικοποίηση", lambda t: "Οριστικοποίηση Υποβολής" in t)
-            # moved on = its «OK» shows (it may stand over the page) or the button is gone
-            aade_press(f, "Οριστικοποίηση Υποβολής", lambda t: re.search(r"\bOK\b", t) is not None)
+            # v12 (Petros 07/12/2026): each button pressed again every 5″ until its NEXT STEP shows; the «OK» is
+            # never skipped; «οριστικοποιήθηκε» only once the «OK» is gone. Else a problem here, before the δήλωση.
+            aade_finalize_step(f, "Οριστικοποίηση", lambda t: "Οριστικοποίηση Υποβολής" in t,
+                               "το «Οριστικοποίηση Υποβολής»")
+            aade_finalize_step(f, "Οριστικοποίηση Υποβολής", lambda t: OK_ON_PAGE.search(t) is not None, "το «OK»")
+            aade_finalize_step(f, "OK", lambda t: OK_ON_PAGE.search(t) is None, "η σελίδα χωρίς το «OK»",
+                               control_type="Button")
             f.set_result("βεβαίωση", "οριστικοποιήθηκε")
-            f.wait(1)
-            with f.time_limit(120):
-                f.browser_click_uia("OK", window_class=FIREFOX, control_type="Button", timeout=60,
-                                    on_error="continue")
             f.wait(3)
             close_firefox(f)
             # ΑΝΕΝΕΡΓΟ προσωρινά (05/11/2026): το «Επιβεβαίωση … Υποβλήθηκε;» απαντιέται ήδη «Όχι» αμέσως μετά

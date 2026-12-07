@@ -212,8 +212,13 @@ flow. **Never put a key file or its passphrase in git or in a flow.**
 
 ## Current work (25/11/2026)
 
-- `flows\ΑΠΔ.py` = cloud «ΑΠΔ» **v7**, `flows\ΦΜΥ.py` = cloud «ΦΜΥ» **v11** (MIN_SDK 1.4,
-  agent 0.4.2), both waiting for Lefteris's signature. The next version starts from these files.
+- `flows\ΑΠΔ.py` = cloud «ΑΠΔ» **v7** (live), `flows\ΦΜΥ.py` = cloud «ΦΜΥ» **v12** (MIN_SDK 1.4,
+  agent 0.4.2), v12 waiting for Lefteris's signature (v11 is live). The next version starts from these files.
+- ΦΜΥ v12 (07/12/2026): the βεβαίωση's finalization Οριστικοποίηση → Οριστικοποίηση Υποβολής → OK through
+  `aade_finalize_step`: each pressed again every 5″ until the NEXT step shows on the page (an unreadable page or a
+  missing button is never «moved on»), the «OK» never skipped (v11: on_error="continue"), «οριστικοποιήθηκε» only
+  after the «OK» is gone; else a problem (retryable) before the δήλωση's «Υποβολή Αρχείου». Cause: 1618 DEVELOPMENT
+  (Tax Analytics #19/#20) — ΠΡΟΣΩΡΙΝΗ ΔΗΛΩΣΗ empty, «δεν έχει υποβληθεί αρχείο», while v11 wrote «οριστικοποιήθηκε».
 - ΦΜΥ v11 (06/12/2026): a chosen «Επιλογή Δήλωσης» (Ολική παύση / Προσωρινή απουσία = «μερική» / Τροποποιητική)
   → ΝΑΙ to the ΑΑΔΕ question «Έχετε επιλέξει "…". Είστε σίγουροι;» only when it names a box the job chose; one
   about something else → stop; no question → the normal final Υποβολή (option_question_yes); the ΑΑΔΕ ★ buttons through `aade_press` (rule 4); after ΜΕΤΑΦΟΡΤΩΣΗ the page's text and a photo
