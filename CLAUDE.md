@@ -219,6 +219,10 @@ flow. **Never put a key file or its passphrase in git or in a flow.**
   missing button is never «moved on»), the «OK» never skipped (v11: on_error="continue"), «οριστικοποιήθηκε» only
   after the «OK» is gone; else a problem (retryable) before the δήλωση's «Υποβολή Αρχείου». Cause: 1618 DEVELOPMENT
   (Tax Analytics #19/#20) — ΠΡΟΣΩΡΙΝΗ ΔΗΛΩΣΗ empty, «δεν έχει υποβληθεί αρχείο», while v11 wrote «οριστικοποιήθηκε».
+  Lefteris 09/12/2026 (still v12, before signing): stuck AFTER «Οριστικοποίηση Υποβολής» (no «OK») or at an «OK»
+  that doesn't close → known=True (never run again by itself: a rerun would finalize the βεβαίωση again, as
+  AVANTIS #15/#19), «ΙΣΩΣ ΟΡΙΣΤΙΚΟΠΟΙΗΘΗΚΕ Η ΒΕΒΑΙΩΣΗ» / «Η ΒΕΒΑΙΩΣΗ ΟΡΙΣΤΙΚΟΠΟΙΗΘΗΚΕ ΑΛΛΑ ΤΟ «OK» ΔΕΝ ΕΚΛΕΙΣΕ»;
+  only a stuck «Οριστικοποίηση» stays retryable. Scenario finalize_ok_stays; dry-run 47/47.
 - ΦΜΥ v11 (06/12/2026): a chosen «Επιλογή Δήλωσης» (Ολική παύση / Προσωρινή απουσία = «μερική» / Τροποποιητική)
   → ΝΑΙ to the ΑΑΔΕ question «Έχετε επιλέξει "…". Είστε σίγουροι;» only when it names a box the job chose; one
   about something else → stop; no question → the normal final Υποβολή (option_question_yes); the ΑΑΔΕ ★ buttons through `aade_press` (rule 4); after ΜΕΤΑΦΟΡΤΩΣΗ the page's text and a photo

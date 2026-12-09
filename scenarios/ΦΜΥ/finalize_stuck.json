@@ -118,5 +118,5 @@
       "3222222222                                              00000120000                               0000007000            "
     ]
   },
-  "expect": {"status": "failed", "message_contains": "Η ΟΡΙΣΤΙΚΟΠΟΙΗΣΗ ΔΕΝ ΟΛΟΚΛΗΡΩΘΗΚΕ"}
+  "expect": {"status": "failed", "message_contains": "Η ΟΡΙΣΤΙΚΟΠΟΙΗΣΗ ΔΕΝ ΟΛΟΚΛΗΡΩΘΗΚΕ", "retryable": true}
 }

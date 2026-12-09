@@ -628,13 +628,17 @@ def aade_press(f, text, done, control_type=None, seconds=120, fail=True, after_f
 OK_ON_PAGE = re.compile(r"\bOK\b")
 
 
-def aade_finalize_step(f, text, next_seen, next_name, control_type=None, seconds=120) -> int:
+def aade_finalize_step(f, text, next_seen, next_name, control_type=None, seconds=120, stuck=None) -> int:
     """v12 (Petros 07/12/2026, 1618 DEVELOPMENT: «δεν έκανε οριστικοποίηση αρχείου»): a button of the
     βεβαίωση's finalization counts as pressed ONLY when the next step shows on the page (next_seen(text)).
     Until then it is pressed again every PRESS_GAP s. A page that can't be read is NOT «moved on», nor is a
     button that just went missing (v11 took both as done and wrote «οριστικοποιήθηκε» anyway). No next step in
     `seconds` → photo + problem, before the δήλωση's «Υποβολή Αρχείου» (nothing of the δήλωση was sent, so the
-    cloud may run it again). Returns the number of presses."""
+    cloud may run it again). Returns the number of presses.
+    Lefteris 09/12/2026: `stuck` = (result, message) for a step AFTER which the ΑΑΔΕ may already have finalized
+    («Οριστικοποίηση Υποβολής», «OK»): then the problem is known=True (never run again by itself — a new run would
+    ΜΕΤΑΦΟΡΤΩΣΗ and finalize the βεβαίωση once more, as AVANTIS SUITES HOTEL #15/#19) and the βεβαίωση's result
+    says what may have happened."""
     aade_click_once(f, text, control_type, timeout=60)
     presses, since = 1, 0
     for _ in range(seconds):
@@ -651,8 +655,13 @@ def aade_finalize_step(f, text, next_seen, next_name, control_type=None, seconds
             presses, since = presses + 1, 0
             f.log(f"«{text}»: δεν εμφανίστηκε {next_name} σε {PRESS_GAP} δευτ. — πάτημα {presses}", level="WARNING")
     shot = f.screenshot(store_as=f"finalize_stuck_{text}")
-    problem(f, f"Η ΟΡΙΣΤΙΚΟΠΟΙΗΣΗ ΔΕΝ ΟΛΟΚΛΗΡΩΘΗΚΕ — μετά το «{text}» δεν εμφανίστηκε {next_name} σε {seconds} "
-               f"δευτ. ({presses} πατήματα) — η δήλωση δεν στάλθηκε", shot=shot)
+    seen = f"μετά το «{text}» δεν εμφανίστηκε {next_name} σε {seconds} δευτ. ({presses} πατήματα)"
+    if stuck:
+        result, message = stuck
+        f.set_result("βεβαίωση", result)
+        problem(f, f"{message} — {seen} — η δήλωση δεν στάλθηκε: ελέγξτε τη ΛΙΣΤΑ ΥΠΟΒΟΛΩΝ της ΑΑΔΕ και "
+                   f"συνεχίστε με το χέρι από το «Υποβολή Αρχείου»", known=True, shot=shot)
+    problem(f, f"Η ΟΡΙΣΤΙΚΟΠΟΙΗΣΗ ΔΕΝ ΟΛΟΚΛΗΡΩΘΗΚΕ — {seen} — η δήλωση δεν στάλθηκε", shot=shot)
     return presses
 
 
@@ -1171,9 +1180,13 @@ def run(f, ctx):
             # never skipped; «οριστικοποιήθηκε» only once the «OK» is gone. Else a problem here, before the δήλωση.
             aade_finalize_step(f, "Οριστικοποίηση", lambda t: "Οριστικοποίηση Υποβολής" in t,
                                "το «Οριστικοποίηση Υποβολής»")
-            aade_finalize_step(f, "Οριστικοποίηση Υποβολής", lambda t: OK_ON_PAGE.search(t) is not None, "το «OK»")
+            # Lefteris 09/12/2026: after «Οριστικοποίηση Υποβολής» the ΑΑΔΕ may already have finalized, and its «OK»
+            # says «Η υποβολή οριστικοποιήθηκε» — a stop from here on is never run again by itself.
+            aade_finalize_step(f, "Οριστικοποίηση Υποβολής", lambda t: OK_ON_PAGE.search(t) is not None, "το «OK»",
+                               stuck=("ίσως οριστικοποιήθηκε", "ΙΣΩΣ ΟΡΙΣΤΙΚΟΠΟΙΗΘΗΚΕ Η ΒΕΒΑΙΩΣΗ"))
             aade_finalize_step(f, "OK", lambda t: OK_ON_PAGE.search(t) is None, "η σελίδα χωρίς το «OK»",
-                               control_type="Button")
+                               control_type="Button",
+                               stuck=("οριστικοποιήθηκε", "Η ΒΕΒΑΙΩΣΗ ΟΡΙΣΤΙΚΟΠΟΙΗΘΗΚΕ ΑΛΛΑ ΤΟ «OK» ΔΕΝ ΕΚΛΕΙΣΕ"))
             f.set_result("βεβαίωση", "οριστικοποιήθηκε")
             f.wait(3)
             close_firefox(f)
